@@ -44,7 +44,7 @@ h1 svg{width:1.1em;height:1.1em;flex:none}
 .lvs button[hidden]{display:none}
 .stage{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:center;padding-top:22px;padding-bottom:32px}
 .cw{display:grid;gap:14px;justify-items:center}
-#clk{width:100%;max-width:470px;aspect-ratio:1;display:block;touch-action:none;user-select:none;-webkit-user-select:none;border-radius:50%}
+#clk{width:100%;max-width:470px;aspect-ratio:1;display:block;touch-action:pan-y;user-select:none;-webkit-user-select:none;border-radius:50%}
 #clk.mv .hand{cursor:grab}
 #clk text{font-family:"Zen Maru Gothic",sans-serif;font-weight:700}
 .hana path{fill:none;stroke:var(--hr);stroke-width:4;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;animation:draw .7s ease-out forwards}
@@ -414,8 +414,12 @@ function moveTo(a){
   else{const c=(((T%720)+720)%720)/2;let d=a-c;d=((d+180)%360+360)%360-180;T+=d*2}
   T=(T%720+720)%720;afterMove(false);
 }
+/* スマホでは、針の近くをさわったときだけ針を動かし、ほかの場所はページのスクロールにまわす */
+const nearHand=(px,py)=>{const r=clk.getBoundingClientRect(),x=(px-r.left)/r.width*400-200,y=(py-r.top)/r.height*400-200,d=Math.hypot(x,y);if(d<12||d>200)return false;const a=angOf(x,y);return Math.min(adiff(a,(T%60)*6),adiff(a,T/2))<=32};
+clk.addEventListener("touchstart",e=>{if(canMove()&&e.touches.length===1&&nearHand(e.touches[0].clientX,e.touches[0].clientY))e.preventDefault()},{passive:false});
 clk.addEventListener("pointerdown",e=>{
   if(!canMove())return;
+  if(e.pointerType==="touch"&&!nearHand(e.clientX,e.clientY))return;
   const[x,y]=ptr(e),d=Math.hypot(x,y);if(d<12||d>200)return;
   const a=angOf(x,y),dm=adiff(a,(T%60)*6),dh=adiff(a,T/2);
   drag={hand:d<=108&&dh<=dm+25?"h":"m",id:e.pointerId};
