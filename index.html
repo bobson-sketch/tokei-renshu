@@ -69,6 +69,7 @@ h1 svg{width:1.1em;height:1.1em;flex:none}
 .tm{display:block;height:5px;width:100%;border-radius:3px;background:var(--hr);opacity:.45;margin:8px 0 2px;animation:tm linear forwards}@keyframes tm{to{width:0}}
 .dots i.r{border-style:dashed}
 .re{display:inline-block;margin:0 0 6px;padding:2px 12px;border-radius:99px;background:var(--hr);color:#fff;font-weight:900;font-size:15px}
+.step{margin:6px 0 10px;padding:8px 14px;border-radius:16px;background:light-dark(#e8f1ff,#14304f);border:3px solid #2f7de1}.step.up{background:light-dark(#e6f7ea,#123d22);border-color:#2fa84f}.step b{display:block;font-size:22px;font-weight:900}.step p{margin:2px 0;font-size:15px}
 .gold{margin:6px 0 10px;padding:8px 14px;border-radius:16px;background:light-dark(#fff3c4,#4a3a08);border:3px solid #e8b400}.gold b{display:block;font-size:22px;font-weight:900}.gold p,.gnote{margin:2px 0;font-size:15px}
 .dots i.ng{border-color:var(--sub);background:repeating-linear-gradient(45deg,var(--line) 0 3px,transparent 3px 6px)}
 .ask{display:flex;align-items:center;gap:12px}
@@ -195,8 +196,8 @@ const yomi=(h,m,lv)=>HR[h]+(m===0?"ちょうど":m===30&&lv<=2?"はん":(m%10===
 const today=(o=0)=>{const d=new Date();d.setDate(d.getDate()-o);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
 
 /* ---------- prefs ---------- */
-let P={mode:"read",lv:1,hint:false,voice:true};
-try{const s=JSON.parse(localStorage.getItem("tokei-prefs")||"null");if(s){if(["read","set","play"].includes(s.mode))P.mode=s.mode;if(LVN[s.lv])P.lv=s.lv;P.hint=!!s.hint;P.voice=s.voice!==false}}catch(e){}
+let P={mode:"read",lv:1,hint:false,voice:true,h:{}};
+try{const s=JSON.parse(localStorage.getItem("tokei-prefs")||"null");if(s){if(["read","set","play"].includes(s.mode))P.mode=s.mode;if(LVN[s.lv])P.lv=s.lv;P.hint=!!s.hint;P.voice=s.voice!==false;if(s.h&&typeof s.h==="object")P.h=s.h}}catch(e){}
 const savePrefs=()=>{try{localStorage.setItem("tokei-prefs",JSON.stringify(P))}catch(e){}};
 
 /* ---------- record + storage ---------- */
@@ -371,12 +372,14 @@ const SHP=[
 ];
 const stkSvg=s=>`<svg viewBox="0 0 100 100" aria-hidden="true">${s.g?`<circle cx="50" cy="50" r="47" fill="#fff3bf" stroke="#e5a412" stroke-width="4"/>`:""}${(SHP[s.k]||SHP[0])(s.g?"#f2a900":(PAL[s.c]||PAL[0]))}</svg>`;
 function renderResult(){
-  const good=R.res.filter(Boolean).length,tot=R.res.length,s=R.won;
+  const good=R.res.filter(Boolean).length,tot=R.res.length,s=R.won,st=R.step;
   $("tgt").innerHTML=`<span class="sc">${good}<span> / ${tot}</span></span>`;
   $("ch").innerHTML=(R.gold?`<div class="gold"><b>🥇 きんの ハンコ！</b><p>${R.had?"きょうの きんの ハンコは もう もらって いるよ。また あした ねらおう。":"まなびの スタンプちょうに 1こ おまけ。1かいめで ていねいに こたえたね。"}</p></div>`:"")+
     (R.fix?`<p class="gnote">さいごに ${R.fix}もん なおしたね！</p>`:"")+(!R.gold&&tot>=10?`<p class="gnote">1かいめで 8もん せいかいすると、きんの ハンコが もらえるよ。</p>`:"")+
     (s?`<div class="won">${stkSvg(s)}<span>${s.g?"ぜんもん せいかい！ きんの シール":"シールを もらったよ"}</span></div>`:"")+
-    `<div class="acts"><button class="btn" id="again">もう いっかい</button>${good>=8&&P.lv<4?`<button class="btn alt" id="uplv">レベル${P.lv+1}へ</button>`:""}</div>`;
+    (st?`<div class="step${st.to>st.from?" up":""}"><b>${st.to>st.from?"つぎの レベルへ すすもう！":"ひとつ まえで れんしゅう しよう"}</b><p>${st.to>st.from?`2かい つづけて よく できたね。つぎは レベル${st.to}「${LVN[st.to]}」だよ。`:`レベル${st.to}「${LVN[st.to]}」で なれてから、また レベル${st.from}に もどろう。`}</p></div>`:"")+
+    (st?`<div class="acts"><button class="btn" id="again">レベル${st.to}を やる</button><button class="btn alt" id="back">レベル${st.from}で もういちど</button></div>`:
+    `<div class="acts"><button class="btn" id="again">もう いっかい</button>${good>=8&&P.lv<4?`<button class="btn alt" id="uplv">レベル${P.lv+1}へ</button>`:""}</div>`);
 }
 function renderRec(){
   const t=rec.days[today()]||{o:0,n:0};
@@ -411,6 +414,14 @@ function check(){
   R.msg=(T%60)!==q.m?`<b class="big">おしい！</b><span class="mn">${q.m===0?"ながい はりを 12に あわせよう":q.m===30&&P.lv<=2?"ながい はりを 6に あわせよう":q.m%5===0?`ながい はりを ${q.m/5}に あわせよう`:`ながい はりを ${base?base/5:12}から ${q.m%5}めもり すすめよう`}</span>`:`<b class="big">おしい！</b><span class="hr">みじかい はりを ${q.h}の ちかくに しよう。ながい はりを まわすと うごくよ</span>`;
   say("おしい。もう いちど");hold();
 }
+// 同じ レベル・あそびかたで 2 回つづけて 8 わり いじょうなら 1 つ上げ、2 回つづけて 5 わり みまんなら 1 つ下げる（さいごの「もういちど」は かぞえない）
+function step(){
+  if(P.mode==="play"||R.res.length<5)return;
+  const k=P.mode+"/"+P.lv,h=P.h[k]=[...(P.h[k]||[]),R.res.filter(Boolean).length/R.res.length].slice(-2);
+  const to=h.length<2?0:h.every(v=>v>=.8)?P.lv+1:h.every(v=>v<.5)?P.lv-1:0;
+  if(LVN[to]){R.step={to,from:P.lv};P.lv=to;P.hint=to>=3;delete P.h[k];delete P.h[P.mode+"/"+to]}
+  savePrefs();
+}
 function next(){
   if(!R||R.sel===null||held())return;
   R.i++;
@@ -419,7 +430,7 @@ function next(){
     // 10 問のうち 8 問いじょうを 1 回目で正解した回は「きんの ハンコ」。まなびの スタンプちょうが 1 日 1 こ 足す
     R.gold=R.res.length>=10&&good>=8;if(R.gold){R.had=(rec.gd[dg]||0)>0;rec.gd[dg]=(rec.gd[dg]||0)+1}
     const s={k:rnd(SHP.length),c:rnd(PAL.length),g:good===R.res.length,d:today()};
-    rec.stk.push(s);R.won=s;save();say(s.g?"ぜんもん せいかい。すごい":"よく がんばったね");
+    step();rec.stk.push(s);R.won=s;save();say(s.g?"ぜんもん せいかい。すごい":"よく がんばったね");
   }else{setupQ();say(askText())}
   render();
 }
@@ -465,6 +476,7 @@ $("ch").addEventListener("click",e=>{
   else if(b.id==="now"){const d=new Date();T=(d.getHours()%12)*60+d.getMinutes();T=snapT();afterMove(true)}
   else if(b.id==="again")newRound();
   else if(b.id==="uplv"){P.lv++;P.hint=P.lv>=3;savePrefs();newRound()}
+  else if(b.id==="back"){P.lv=R.step.from;P.hint=P.lv>=3;savePrefs();newRound()}
 });
 $("go").addEventListener("click",check);
 $("next").addEventListener("click",next);
