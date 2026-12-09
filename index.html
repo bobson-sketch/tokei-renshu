@@ -65,6 +65,11 @@ h1 svg{width:1.1em;height:1.1em;flex:none}
 .dots i{width:20px;height:20px;border-radius:50%;border:2px solid var(--line);position:relative}
 .dots i.cur{border-color:var(--sky)}
 .dots i.ok{background:var(--hr);border-color:var(--hr)}
+.held{pointer-events:none;opacity:.55;transition:opacity .2s}
+.tm{display:block;height:5px;width:100%;border-radius:3px;background:var(--hr);opacity:.45;margin:8px 0 2px;animation:tm linear forwards}@keyframes tm{to{width:0}}
+.dots i.r{border-style:dashed}
+.re{display:inline-block;margin:0 0 6px;padding:2px 12px;border-radius:99px;background:var(--hr);color:#fff;font-weight:900;font-size:15px}
+.gold{margin:6px 0 10px;padding:8px 14px;border-radius:16px;background:light-dark(#fff3c4,#4a3a08);border:3px solid #e8b400}.gold b{display:block;font-size:22px;font-weight:900}.gold p,.gnote{margin:2px 0;font-size:15px}
 .dots i.ng{border-color:var(--sub);background:repeating-linear-gradient(45deg,var(--line) 0 3px,transparent 3px 6px)}
 .ask{display:flex;align-items:center;gap:12px}
 .ask p{margin:0;word-break:keep-all;overflow-wrap:anywhere;font-size:clamp(24px,3.4vw,32px);font-weight:900;line-height:1.3;text-wrap:balance}
@@ -196,7 +201,7 @@ const savePrefs=()=>{try{localStorage.setItem("tokei-prefs",JSON.stringify(P))}c
 
 /* ---------- record + storage ---------- */
 const LS="tokei-rec-v1";
-const norm=r=>{const o={v:1,lv:{},days:(r&&typeof r.days==="object"&&r.days)||{},stk:(r&&Array.isArray(r.stk)&&r.stk)||[],updated:(r&&+r.updated)||0};for(const k of[1,2,3,4]){const x=r&&r.lv&&r.lv[k];o.lv[k]={o:(x&&+x.o)||0,n:(x&&+x.n)||0}}return o};
+const norm=r=>{const o={v:1,lv:{},days:(r&&typeof r.days==="object"&&r.days)||{},gd:(r&&typeof r.gd==="object"&&r.gd)||{},stk:(r&&Array.isArray(r.stk)&&r.stk)||[],updated:(r&&+r.updated)||0};for(const k of[1,2,3,4]){const x=r&&r.lv&&r.lv[k];o.lv[k]={o:(x&&+x.o)||0,n:(x&&+x.n)||0}}return o};
 let rec=norm(null);
 try{rec=norm(JSON.parse(localStorage.getItem(LS)||"null"))}catch(e){}
 let db=null,uid=null,saving=false,again=false,saveT=0;
@@ -217,6 +222,7 @@ function merge(a,b){
   const o=norm(null),tot=x=>x.o+x.n;
   for(const k of[1,2,3,4])o.lv[k]=tot(b.lv[k])>tot(a.lv[k])?b.lv[k]:a.lv[k];
   for(const d of new Set([...Object.keys(a.days),...Object.keys(b.days)])){const x=a.days[d]||{o:0,n:0},y=b.days[d]||{o:0,n:0};o.days[d]=tot(y)>tot(x)?y:x}
+  for(const d of new Set([...Object.keys(a.gd),...Object.keys(b.gd)]))o.gd[d]=Math.max(+a.gd[d]||0,+b.gd[d]||0);
   o.stk=b.stk.length>a.stk.length?b.stk:a.stk;
   o.updated=Math.max(a.updated,b.updated);return o;
 }
@@ -271,6 +277,9 @@ const H12=t=>{const h=Math.floor(t/60)%12;return h===0?12:h};
 
 /* ---------- state ---------- */
 let T=0,R=null;
+/* まちがえたら、解説を読み上げるあいだ 2〜3.5 秒 答えも「つぎへ」も押せない。でたらめに押して進むのを防ぐ */
+let holdTo=0,holdT=0;const held=()=>Date.now()<holdTo;
+function hold(){const t=$("fb").textContent.replace(/\s/g,""),ms=2000+Math.min(1500,t.length*30);holdTo=Date.now()+ms;clearTimeout(holdT);holdT=setTimeout(render,ms+30);render()}
 const snap=()=>P.lv===4?1:5;
 const snapT=()=>((Math.round(T/snap())*snap())%720+720)%720;
 const tOf=q=>(q.h%12)*60+q.m;
@@ -304,9 +313,9 @@ function setupQ(){
 }
 function newRound(){
   if(P.mode==="play"){R=null;if(T%snap())T=snapT();render();return}
-  R={list:genList(P.lv),i:0,res:[],done:false};setupQ();render();
+  holdTo=0;R={list:genList(P.lv),i:0,res:[],fix:0,done:false};setupQ();render();
 }
-const canMove=()=>P.mode==="play"||(P.mode==="set"&&R&&!R.done&&R.sel===null);
+const canMove=()=>P.mode==="play"||(P.mode==="set"&&R&&!R.done&&R.sel===null&&!held());
 
 /* ---------- render ---------- */
 function render(){
@@ -324,8 +333,8 @@ function render(){
 function renderPanel(){
   const ch=$("ch"),go=$("go"),nx=$("next");
   $("pl").textContent={read:"よもう",set:"あわせよう",play:"あそぼう"}[P.mode]+"・レベル"+P.lv+" "+LVN[P.lv];
-  $("dots").innerHTML=R?R.list.map((_,k)=>`<i class="${k<R.res.length?(R.res[k]?"ok":"ng"):(k===R.i&&!R.done?"cur":"")}"></i>`).join(""):"";
-  $("ask").textContent=R&&R.done?"おわり！":askText();
+  $("dots").innerHTML=R?R.list.map((x,k)=>`<i class="${x.re?"r ":""}${x.ok===true?"ok":x.ok===false?"ng":k===R.i&&!R.done?"cur":""}"></i>`).join(""):"";
+  $("ask").innerHTML=R&&R.done?"おわり！":(R&&cur().re?`<span class="re">もういちど！ さっき まちがえた もんだい</span><br>`:"")+askText();
   $("spk").hidden=!!(R&&R.done);
   go.hidden=true;nx.hidden=true;$("fb").innerHTML="";ch.innerHTML="";$("tgt").innerHTML="";
   if(P.mode==="play"){
@@ -348,6 +357,8 @@ function renderPanel(){
     $("fb").innerHTML=(R.ok?`<b class="big">${P.mode==="set"?"ぴったり！":"せいかい！"}</b>`:P.mode==="set"?`<b class="big">うすい はりが こたえだよ</b>`:`<b class="big">こたえは ${right}</b>`)+expl(q.h,q.m,P.lv);
     nx.hidden=false;nx.textContent=R.i+1<R.list.length?"つぎへ":"けっかを みる";
   }else if(R.msg)$("fb").innerHTML=R.msg;
+  const h=held();[ch,go,nx,$("ctl"),clk].forEach(e=>e.classList.toggle("held",h));
+  if(h)$("fb").insertAdjacentHTML("beforeend",`<i class="tm" style="animation-duration:${holdTo-Date.now()}ms"></i>`);
 }
 const PAL=["#ff6b6b","#ff922b","#fcc419","#51cf66","#339af0","#9775fa","#f06595"];
 const SHP=[
@@ -362,7 +373,9 @@ const stkSvg=s=>`<svg viewBox="0 0 100 100" aria-hidden="true">${s.g?`<circle cx
 function renderResult(){
   const good=R.res.filter(Boolean).length,tot=R.res.length,s=R.won;
   $("tgt").innerHTML=`<span class="sc">${good}<span> / ${tot}</span></span>`;
-  $("ch").innerHTML=(s?`<div class="won">${stkSvg(s)}<span>${s.g?"ぜんもん せいかい！ きんの シール":"シールを もらったよ"}</span></div>`:"")+
+  $("ch").innerHTML=(R.gold?`<div class="gold"><b>🥇 きんの ハンコ！</b><p>${R.had?"きょうの きんの ハンコは もう もらって いるよ。また あした ねらおう。":"まなびの スタンプちょうに 1こ おまけ。1かいめで ていねいに こたえたね。"}</p></div>`:"")+
+    (R.fix?`<p class="gnote">さいごに ${R.fix}もん なおしたね！</p>`:"")+(!R.gold&&tot>=10?`<p class="gnote">1かいめで 8もん せいかいすると、きんの ハンコが もらえるよ。</p>`:"")+
+    (s?`<div class="won">${stkSvg(s)}<span>${s.g?"ぜんもん せいかい！ きんの シール":"シールを もらったよ"}</span></div>`:"")+
     `<div class="acts"><button class="btn" id="again">もう いっかい</button>${good>=8&&P.lv<4?`<button class="btn alt" id="uplv">レベル${P.lv+1}へ</button>`:""}</div>`;
 }
 function renderRec(){
@@ -377,29 +390,35 @@ function renderRec(){
 
 /* ---------- actions ---------- */
 function finish(ok){
-  const q=cur();R.ok=ok;R.res.push(ok);
+  const q=cur(),first=ok&&!R.tries;R.ok=ok;q.ok=first;
+  if(q.re){if(first)R.fix++}else R.res.push(first);
+  // まちがえた問題は、その回の さいごに もう一度
+  if(!first&&!q.re)R.list.push({h:q.h,m:q.m,re:1});
   const lv=rec.lv[P.lv];if(ok)lv.o++;else lv.n++;
   const d=today(),dd=rec.days[d]||{o:0,n:0};rec.days[d]={o:dd.o+(ok?1:0),n:dd.n+(ok?0:1)};
   save();say((ok?"せいかい。":"こたえは ")+yomi(q.h,q.m,P.lv));
   if(P.mode==="set"&&!ok)R.ghost=true;
-  render();$("next").focus({preventScroll:true});
+  if(!ok&&!R.tries)hold();else render();$("next").focus({preventScroll:true});
 }
-function pick(k){if(!R||R.done||R.sel!==null||P.mode!=="read")return;R.sel=k;finish(R.opts[k]===fmt(cur().h,cur().m,P.lv))}
+function pick(k){if(!R||R.done||R.sel!==null||P.mode!=="read"||held())return;R.sel=k;finish(R.opts[k]===fmt(cur().h,cur().m,P.lv))}
 function check(){
-  if(!R||R.done||R.sel!==null||P.mode!=="set")return;
+  if(!R||R.done||R.sel!==null||P.mode!=="set"||held())return;
   T=snapT();const q=cur(),want=tOf(q);
   if(T===want){R.sel="s";return finish(true)}
   R.tries++;
   if(R.tries>=2){R.sel="s";return finish(false)}
   const base=q.m-q.m%5;
   R.msg=(T%60)!==q.m?`<b class="big">おしい！</b><span class="mn">${q.m===0?"ながい はりを 12に あわせよう":q.m===30&&P.lv<=2?"ながい はりを 6に あわせよう":q.m%5===0?`ながい はりを ${q.m/5}に あわせよう`:`ながい はりを ${base?base/5:12}から ${q.m%5}めもり すすめよう`}</span>`:`<b class="big">おしい！</b><span class="hr">みじかい はりを ${q.h}の ちかくに しよう。ながい はりを まわすと うごくよ</span>`;
-  say("おしい。もう いちど");render();
+  say("おしい。もう いちど");hold();
 }
 function next(){
-  if(!R||R.sel===null)return;
+  if(!R||R.sel===null||held())return;
   R.i++;
   if(R.i>=R.list.length){
-    R.done=true;const good=R.res.filter(Boolean).length,s={k:rnd(SHP.length),c:rnd(PAL.length),g:good===R.res.length,d:today()};
+    R.done=true;const good=R.res.filter(Boolean).length,dg=today();
+    // 10 問のうち 8 問いじょうを 1 回目で正解した回は「きんの ハンコ」。まなびの スタンプちょうが 1 日 1 こ 足す
+    R.gold=R.res.length>=10&&good>=8;if(R.gold){R.had=(rec.gd[dg]||0)>0;rec.gd[dg]=(rec.gd[dg]||0)+1}
+    const s={k:rnd(SHP.length),c:rnd(PAL.length),g:good===R.res.length,d:today()};
     rec.stk.push(s);R.won=s;save();say(s.g?"ぜんもん せいかい。すごい":"よく がんばったね");
   }else{setupQ();say(askText())}
   render();
@@ -452,6 +471,7 @@ $("next").addEventListener("click",next);
 document.addEventListener("keydown",e=>{
   if(e.target.closest&&e.target.closest("summary,details,#clk"))return;
   const n=+e.key;
+  if(held())return;
   if(n>=1&&n<=3&&R&&P.mode==="read"&&R.sel===null&&!R.done){pick(n-1);e.preventDefault()}
   else if(e.key==="Enter"&&R&&R.sel!==null&&!R.done&&document.activeElement!==$("next")){next();e.preventDefault()}
 });
